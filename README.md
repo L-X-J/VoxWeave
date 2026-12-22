@@ -52,6 +52,8 @@ ffmpeg -i meeting.m4a -ac 1 -ar 16000 -c:a pcm_s16le meeting.wav
 
 宿主应用可运行 `python3 tool/prepare_models.py --mobile-assets /path/to/app/assets/models`，将这组移动端权重和许可文件加入 Flutter 的 `assets/models/`。通过 `package:offline_asr_module/model_directory.dart` 中的 `withModelDirectory` 读取这些资源。iOS 还需准备上文的推理框架。
 
+原生端处理长录音时，可用 `OfflineAsr.recognizePcm16` 提供总时长和按需读取函数。该接口使用 Nemotron 3 与 X-ASR，按毫秒请求 16 kHz 单声道小端 PCM16。分人和转写会分别访问音频，各窗口可重复或重叠。每次只传递当前范围，后台 isolate 负责归一化。读取函数抛出异常时会结束本次推理并释放模型。
+
 ## 许可
 
 VoxWeave 自有源码采用 [Apache-2.0](LICENSE)。第三方运行时、字体和权重遵循各自许可。模型来源与再分发声明见 [model_notices](tool/model_notices)。

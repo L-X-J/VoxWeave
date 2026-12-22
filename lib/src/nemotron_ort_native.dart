@@ -43,10 +43,10 @@ final class NemotronOrtSession {
   static Future<T> use<T>(
     String modelPath,
     int threads,
-    T Function(NemotronOrtSession session) action,
+    Future<T> Function(NemotronOrtSession session) action,
   ) async {
     final api = await _OrtApi.load();
-    return using((arena) {
+    return using<Future<T>>((arena) {
       final environment = api.createEnvironment(arena);
       final session = api.createSession(arena, environment, modelPath, threads);
       final memoryInfo = api.createCpuMemoryInfo(arena);

@@ -70,6 +70,19 @@ class OfflineAsr {
     );
   }
 
+  /// Native Nemotron and X-ASR with bounded memory for long recordings.
+  /// [read] supplies 16 kHz mono PCM16 little-endian bytes for a half-open
+  /// millisecond range. Windows may overlap or be revisited. Throw from
+  /// [read] to cancel between windows and release native resources.
+  Future<OfflineAsrResult> recognizePcm16({
+    required int durationMs,
+    required Future<Uint8List> Function(int startMs, int endMs) read,
+    required String modelDirectory,
+  }) {
+    if (durationMs <= 0) throw ArgumentError.value(durationMs, 'durationMs');
+    return backend.recognizePcm16(durationMs, read, modelDirectory);
+  }
+
   /// Accepts mono 16 kHz samples normalized to the range [-1, 1].
   Future<OfflineAsrResult> recognizeSamples(
     Float32List samples, {

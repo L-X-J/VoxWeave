@@ -82,8 +82,95 @@ Future<OfflineAsrResult> recognize(
   });
 }
 
+Future<OfflineAsrResult> recognizePcm16(
+  int durationMs,
+  Future<Uint8List> Function(int, int) read,
+  String modelDirectory,
+) async {
+  // Only one request is outstanding. Audio stays in the host's storage
+  // and the UI isolate never expands an entire recording to Float32.
+  final requests = ReceivePort();
+  Object? readError;
+  requests.listen((message) async {
+    final (start, end, reply) = message as (int, int, SendPort);
+    try {
+      final bytes = await read(start, end);
+      if (bytes.length != (end - start) * 32) {
+        throw const FormatException('Incomplete PCM16 window.');
+      }
+      reply.send(TransferableTypedData.fromList([bytes]));
+    } catch (error) {
+      readError = error;
+      reply.send(null);
+    }
+  });
+  try {
+    return await _runWindowed(requests.sendPort, durationMs, modelDirectory);
+  } catch (_) {
+    if (readError != null) throw readError!;
+    rethrow;
+  } finally {
+    requests.close();
+  }
+}
+
+Future<OfflineAsrResult> _runWindowed(
+  SendPort requests,
+  int durationMs,
+  String modelDirectory,
+) {
+  return Isolate.run(() {
+    Future<Float32List> readSamples(int start, int end) async {
+      final reply = ReceivePort();
+      try {
+        final from = start ~/ 16;
+        requests.send((from, (end + 15) ~/ 16, reply.sendPort));
+        final data = await reply.first as TransferableTypedData?;
+        if (data == null) throw StateError('PCM read stopped.');
+        final pcm = data.materialize().asInt16List();
+        final offset = start - from * 16;
+        final samples = Float32List(end - start);
+        for (var i = 0; i < samples.length; i++) {
+          samples[i] = pcm[offset + i] / 32768;
+        }
+        return samples;
+      } finally {
+        reply.close();
+      }
+    }
+
+    return _recognizeSource(
+      durationMs * 16,
+      readSamples,
+      modelDirectory,
+      null,
+      0.5,
+      OfflineAsrProfile.xAsr,
+      OfflineSpeakerModel.nemotron,
+    );
+  });
+}
+
 Future<OfflineAsrResult> _recognize(
   Float32List samples,
+  String modelDirectory,
+  int? speakerCount,
+  double clusterThreshold,
+  OfflineAsrProfile profile,
+  OfflineSpeakerModel speakerModel,
+) => _recognizeSource(
+  samples.length,
+  (start, end) async => Float32List.sublistView(samples, start, end),
+  modelDirectory,
+  speakerCount,
+  clusterThreshold,
+  profile,
+  speakerModel,
+);
+
+Future<OfflineAsrResult> _recognizeSource(
+  int sampleCount,
+  ReadSamples read,
   String modelDirectory,
   int? speakerCount,
   double clusterThreshold,
@@ -128,29 +215,31 @@ Future<OfflineAsrResult> _recognize(
   await sherpa.initBindingsAsync();
   final turns = switch (speakerModel) {
     OfflineSpeakerModel.pyannote => _diarizePyannote(
-      samples,
+      await read(0, sampleCount),
       modelPath('segmentation.onnx'),
       modelPath('embedding.onnx'),
       speakerCount,
       clusterThreshold,
     ),
     OfflineSpeakerModel.nemotron => await diarizeNemotron(
-      samples,
+      sampleCount,
+      read,
       modelPath('nemotron-3-diarization.int8.onnx'),
     ),
   };
 
-  final spans = _partitionTurns(turns, samples.length);
-  final (decode, release) = _openDecoder(profile, models, samples);
+  final spans = _partitionTurns(turns, sampleCount);
+  final (decode, release) = _openDecoder(profile, models);
   try {
-    final timeline = _alignTranscript(
+    final timeline = await _alignTranscript(
+      read,
       decode,
-      samples.length,
+      sampleCount,
       spans,
       coreSeconds: profile == OfflineAsrProfile.xAsr ? 15 : 30,
     );
     return OfflineAsrResult(
-      durationSeconds: samples.length / offlineAsrSampleRate,
+      durationSeconds: sampleCount / offlineAsrSampleRate,
       speakerModel: speakerModel,
       segments: [
         for (final span in timeline)
@@ -213,14 +302,13 @@ List<_SpeakerTurn> _diarizePyannote(
 }
 
 typedef _TimedTokens = ({List<String> tokens, List<double> timestamps});
-typedef _DecodeWindow = _TimedTokens Function(int start, int end);
+typedef _DecodeWindow = _TimedTokens Function(Float32List samples);
 
 (_DecodeWindow, void Function()) _openDecoder(
   OfflineAsrProfile profile,
   List<String> models,
-  Float32List samples,
 ) => switch (profile) {
-  OfflineAsrProfile.compact => _openOnlineDecoder(models, samples),
+  OfflineAsrProfile.compact => _openOnlineDecoder(models),
   OfflineAsrProfile.enhanced => _openOfflineDecoder(
     sherpa.OfflineModelConfig(
       senseVoice: sherpa.OfflineSenseVoiceModelConfig(
@@ -231,7 +319,6 @@ typedef _DecodeWindow = _TimedTokens Function(int start, int end);
       tokens: models[1],
       debug: false,
     ),
-    samples,
   ),
   OfflineAsrProfile.xAsr => _openOfflineDecoder(
     sherpa.OfflineModelConfig(
@@ -244,23 +331,21 @@ typedef _DecodeWindow = _TimedTokens Function(int start, int end);
       numThreads: math.min(2, Platform.numberOfProcessors),
       debug: false,
     ),
-    samples,
   ),
 };
 
 (_DecodeWindow, void Function()) _openOfflineDecoder(
   sherpa.OfflineModelConfig model,
-  Float32List samples,
 ) {
   final recognizer = sherpa.OfflineRecognizer(
     sherpa.OfflineRecognizerConfig(model: model),
   );
   return (
-    (start, end) {
+    (samples) {
       final stream = recognizer.createStream();
       try {
         stream.acceptWaveform(
-          samples: Float32List.sublistView(samples, start, end),
+          samples: samples,
           sampleRate: offlineAsrSampleRate,
         );
         recognizer.decode(stream);
@@ -274,10 +359,7 @@ typedef _DecodeWindow = _TimedTokens Function(int start, int end);
   );
 }
 
-(_DecodeWindow, void Function()) _openOnlineDecoder(
-  List<String> models,
-  Float32List samples,
-) {
+(_DecodeWindow, void Function()) _openOnlineDecoder(List<String> models) {
   final recognizer = sherpa.OnlineRecognizer(
     sherpa.OnlineRecognizerConfig(
       model: sherpa.OnlineModelConfig(
@@ -294,20 +376,21 @@ typedef _DecodeWindow = _TimedTokens Function(int start, int end);
   );
 
   return (
-    (start, end) {
-      final result = _transcribe(recognizer, samples, start, end);
+    (samples) {
+      final result = _transcribe(recognizer, samples, 0, samples.length);
       return (tokens: result.tokens, timestamps: result.timestamps);
     },
     recognizer.free,
   );
 }
 
-List<_SpeakerSpan> _alignTranscript(
+Future<List<_SpeakerSpan>> _alignTranscript(
+  ReadSamples read,
   _DecodeWindow decode,
   int sampleCount,
   List<_SpeakerSpan> spans, {
   required int coreSeconds,
-}) {
+}) async {
   final coreSize = coreSeconds * offlineAsrSampleRate;
   const context = 12 * offlineAsrSampleRate ~/ 10;
   const joinWithin = 9 * offlineAsrSampleRate ~/ 10;
@@ -324,7 +407,7 @@ List<_SpeakerSpan> _alignTranscript(
     final end = math.min(sampleCount, start + coreSize);
     final readStart = math.max(0, start - context);
     final readEnd = math.min(sampleCount, end + context);
-    final result = decode(readStart, readEnd);
+    final result = decode(await read(readStart, readEnd));
     if (result.tokens.length != result.timestamps.length) {
       throw StateError('The ASR model returned inconsistent token timestamps.');
     }

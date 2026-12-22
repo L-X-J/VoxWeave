@@ -117,3 +117,5 @@ bool _isExtendedPcm16(ByteData bytes, int start, int length) {
   }
   return true;
 }
+
+typedef ReadSamples = Future<Float32List> Function(int start, int end);

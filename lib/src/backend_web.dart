@@ -155,3 +155,9 @@ Future<OfflineAsrResult> _recognizeOwned(
     worker.terminate();
   }
 }
+
+Future<OfflineAsrResult> recognizePcm16(
+  int durationMs,
+  Future<Uint8List> Function(int, int) read,
+  String modelDirectory,
+) => throw UnsupportedError('Windowed X-ASR requires a native platform.');

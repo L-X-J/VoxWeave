@@ -41,22 +41,29 @@ final _recencyBonus = _roundFloat(0.05);
 
 /// Runs the official Nemotron 3 INT8 model with a 27.2-second chunk advance.
 /// Invoke from the same background isolate used for native transcription.
-Future<List<NemotronTurn>> diarizeNemotron(Float32List samples, String modelPath) {
+Future<List<NemotronTurn>> diarizeNemotron(
+  int sampleCount,
+  ReadSamples read,
+  String modelPath,
+) {
   return NemotronOrtSession.use(
     modelPath,
     math.min(4, Platform.numberOfProcessors),
-    (session) {
+    (session) async {
       final cache = _SpeakerCache();
-      final masks = Uint8List((samples.length + _hop - 1) ~/ _hop);
+      final masks = Uint8List((sampleCount + _hop - 1) ~/ _hop);
       var offset = 0;
-      while (samples.length - offset >= _hop) {
-        final available = math.min(samples.length - offset, _windowSamples);
+      while (sampleCount - offset >= _hop) {
+        final available = math.min(sampleCount - offset, _windowSamples);
         final valid = available ~/ _hop;
         final frames = math.min(_windowFrames, valid + 1);
         final commit = math.min(_committedFrames, valid);
         final contextFrames = cache.length;
+        // Include left FFT context and one preceding pre-emphasis sample.
+        final from = math.max(0, offset - _fft ~/ 2 - 1);
+        final samples = await read(from, offset + available);
         session.run(
-          waveform: _prepareWindow(samples, offset, available, frames),
+          waveform: _prepareWindow(samples, offset - from, available, frames),
           frameCount: valid,
           context: cache.embeddings,
           contextLength: contextFrames,
@@ -80,7 +87,7 @@ Future<List<NemotronTurn>> diarizeNemotron(Float32List samples, String modelPath
         );
         offset += commit * _hop;
       }
-      return _getTurns(masks, samples.length);
+      return _getTurns(masks, sampleCount);
     },
   );
 }
