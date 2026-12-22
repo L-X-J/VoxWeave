@@ -1,0 +1,17 @@
+name: offline_asr_ort_apple
+description: Links the official ONNX Runtime iOS framework for Nemotron diarization.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      ios:
+        pluginClass: OfflineAsrOrtApplePlugin

@@ -1,0 +1,57 @@
+name: offline_asr_example
+description: A local validation app for offline_asr_module.
+publish_to: none
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  file_selector: ^1.1.0
+  material_ui: ^1.1.0
+  offline_asr_module:
+    path: ..
+  web: ^1.1.0
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/sample.wav
+    - assets/models/segmentation.onnx
+    - assets/models/embedding.onnx
+    - assets/models/pyannote.LICENSE
+    - assets/models/encoder.onnx
+    - assets/models/decoder.onnx
+    - assets/models/joiner.onnx
+    - assets/models/tokens.txt
+    - assets/models/sensevoice.onnx
+    - assets/models/sensevoice-tokens.txt
+    - assets/models/sensevoice.LICENSE
+    - path: assets/models/nemotron-3-diarization.int8.onnx
+      platforms: [web, android, ios]
+    - path: assets/models/nemotron-3-diarization.LICENSE
+      platforms: [web, android, ios]
+    - path: assets/models/nemotron-3-diarization.NOTICE
+      platforms: [web, android, ios]
+    - path: assets/models/x-asr-encoder.onnx
+      platforms: [android, ios]
+    - path: assets/models/x-asr-decoder.onnx
+      platforms: [android, ios]
+    - path: assets/models/x-asr-joiner.onnx
+      platforms: [android, ios]
+    - path: assets/models/x-asr-tokens.txt
+      platforms: [android, ios]
+    - path: assets/models/x-asr.LICENSE
+      platforms: [android, ios]
+    - path: assets/models/x-asr.NOTICE
+      platforms: [android, ios]
+    - assets/fonts/OFL.txt
+  fonts:
+    - family: Noto Sans SC
+      fonts:
+        - asset: assets/fonts/NotoSansSC-Regular.ttf

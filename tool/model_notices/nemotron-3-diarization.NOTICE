@@ -1,0 +1,18 @@
+Nemotron 3 Diarization
+
+Original model and checkpoint by NVIDIA.
+Model card and pinned upstream checkpoint:
+https://huggingface.co/nvidia/Nemotron-3-Diarization/tree/f667ed73aee57d40cc39428eb768b4fd87a0a29e
+
+Dynamic INT8 ONNX conversion and packaging by k2-fsa/sherpa-onnx.
+Artifact: sherpa-onnx-nemotron-3-diarization-int8-2026-12-21.tar.bz2
+Public release:
+https://github.com/k2-fsa/sherpa-onnx/releases/tag/speaker-segmentation-models
+Conversion source and usage:
+https://github.com/k2-fsa/sherpa-onnx/tree/e7160abf50/scripts/nemo/nemotron-3-diarization
+
+It is an online, eight-speaker diarization model for 16 kHz mono audio.
+
+The model materials are available under the OpenMDW License Agreement 1.1.
+A copy of the agreement is included as nemotron-3-diarization.LICENSE.
+Canonical agreement: https://openmdw.ai/license/1-1/

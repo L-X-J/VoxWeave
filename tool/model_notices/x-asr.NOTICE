@@ -1,0 +1,9 @@
+X-ASR Mandarin/English offline punctuation transducer, INT8 release 2026-06-03.
+
+Upstream project: https://github.com/Gilgamesh-J/X-ASR
+Upstream weights: https://huggingface.co/GilgameshWind/X-ASR-zh-en
+ONNX redistribution: https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models
+
+The upstream project and model card specify Apache-2.0. A copy of that
+license from upstream revision 838297cd47fed858e6cf72eaf5a52f948a3edd73
+is included as x-asr.LICENSE.
